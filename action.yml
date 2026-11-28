@@ -1,0 +1,68 @@
+name: Setup hd
+description: Install a checksummed prebuilt hd release, with optional Node for hd test
+branding:
+  icon: download
+  color: blue
+inputs:
+  version:
+    description: latest or an exact vX.Y.Z release
+    default: latest
+  node:
+    description: Also install the Node version recorded in the verified hd archive
+    default: "false"
+outputs:
+  hd-version:
+    description: The resolved release tag, such as v0.0.4
+    value: ${{ steps.resolve.outputs.hd-version }}
+  cache-hit:
+    description: Whether the exact version and target archive came from cache
+    value: ${{ steps.cache.outputs.cache-hit == 'true' }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve the hd release and native target
+      id: resolve
+      shell: pwsh
+      env:
+        HD_ACTION_PATH: ${{ github.action_path }}
+        HD_REQUESTED_VERSION: ${{ inputs.version }}
+        HD_INSTALL_NODE: ${{ inputs.node }}
+        GH_TOKEN: ${{ github.token }}
+      run: '& "$env:HD_ACTION_PATH/scripts/resolve.ps1"'
+    - name: Restore the exact release archive
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.resolve.outputs.cache-path }}
+        key: setup-hd-v1-${{ steps.resolve.outputs.hd-version }}-${{ steps.resolve.outputs.target }}
+    - name: Download the archive and checksums
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        HD_ACTION_PATH: ${{ github.action_path }}
+        HD_ARCHIVE_URL: ${{ steps.resolve.outputs.archive-url }}
+        HD_CHECKSUMS_URL: ${{ steps.resolve.outputs.checksums-url }}
+        HD_ARCHIVE_NAME: ${{ steps.resolve.outputs.archive-name }}
+        HD_CACHE_PATH: ${{ steps.resolve.outputs.cache-path }}
+      run: '& "$env:HD_ACTION_PATH/scripts/download.ps1"'
+    - name: Verify, unpack and add hd to PATH
+      shell: pwsh
+      env:
+        HD_ACTION_PATH: ${{ github.action_path }}
+        HD_ARCHIVE_NAME: ${{ steps.resolve.outputs.archive-name }}
+        HD_CACHE_PATH: ${{ steps.resolve.outputs.cache-path }}
+        HD_INSTALL_PATH: ${{ steps.resolve.outputs.install-path }}
+        HD_VERSION: ${{ steps.resolve.outputs.hd-version }}
+      run: '& "$env:HD_ACTION_PATH/scripts/install.ps1"'
+    - name: Cache the verified archive
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.resolve.outputs.cache-path }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+    - name: Set up Node when requested
+      if: inputs.node == 'true'
+      uses: actions/setup-node@v5
+      with:
+        node-version-file: ${{ steps.resolve.outputs.install-path }}/.node-version
+        package-manager-cache: false

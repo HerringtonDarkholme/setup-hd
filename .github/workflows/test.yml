@@ -1,0 +1,67 @@
+name: Test setup-hd
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test resolver and archive verification
+        shell: pwsh
+        run: ./tests/action.ps1
+      - name: Install the latest published release
+        id: first
+        uses: ./
+      - name: Run the installed compiler
+        shell: pwsh
+        env:
+          HD_CACHE: ${{ runner.temp }}/hd-smoke-cache
+        run: |
+          hd --version
+          if ($LASTEXITCODE -ne 0) { throw 'hd --version failed' }
+          $source = Join-Path $env:RUNNER_TEMP 'hello.hd'
+          $program = 'pub fn main() -> void $ Console:' + "`n" + '    println("hello from hd")'
+          Set-Content -LiteralPath $source -Value $program -Encoding utf8
+          $actual = hd --time-limit 15s $source
+          if ($LASTEXITCODE -ne 0 -or $actual -ne 'hello from hd') { throw 'hello-world failed' }
+      - name: Start cache-hit measurement
+        id: timer
+        shell: pwsh
+        run: '"started=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" >> $env:GITHUB_OUTPUT'
+      - name: Install the exact version from cache
+        id: warm
+        uses: ./
+        with:
+          version: ${{ steps.first.outputs.hd-version }}
+      - name: Check cache behavior
+        shell: pwsh
+        env:
+          HIT: ${{ steps.warm.outputs.cache-hit }}
+          STARTED: ${{ steps.timer.outputs.started }}
+        run: |
+          if ($env:HIT -ne 'true') { throw 'Second install did not hit the exact version/target cache' }
+          $seconds = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$env:STARTED) / 1000
+          "Cache-hit install: $seconds seconds" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          hd --version
+          if ($LASTEXITCODE -ne 0) { throw 'Cached hd failed' }
+      - name: Install Node from the verified release metadata
+        uses: ./
+        with:
+          version: ${{ steps.first.outputs.hd-version }}
+          node: true
+      - name: Verify Node matches the release
+        shell: pwsh
+        run: |
+          $directory = Split-Path (Get-Command hd).Source
+          $expected = (Get-Content -LiteralPath (Join-Path $directory '.node-version') -Raw).Trim()
+          $actual = (node --version).TrimStart('v')
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $expected) { throw "Node version mismatch: $actual != $expected" }
