@@ -9,6 +9,14 @@ function Assert-Fails([scriptblock] $Body, [string] $Message) {
     try { & $Body } catch { $failed = $true }
     Assert-True $failed $Message
 }
+function Read-Output([string] $Path) {
+    $values = @{}
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        $parts = $line.Split('=', 2)
+        if ($parts.Count -eq 2) { $values[$parts[0]] = $parts[1] }
+    }
+    return $values
+}
 # Mock transport only: the production resolver, downloader and installer run.
 $global:SetupHdTestRelease = [pscustomobject]@{ draft = $false; tag_name = 'v0.0.4'; assets = @() }
 $targets = @('x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'x86_64-apple-darwin', 'aarch64-apple-darwin', 'x86_64-pc-windows-msvc')
@@ -32,6 +40,10 @@ function Invoke-WebRequest {
     Set-Content -LiteralPath $OutFile -Value $Uri -Encoding utf8
 }
 try {
+    $literal = Join-Path $work 'windows-output'
+    Set-Content -LiteralPath $literal -Value 'cache-path=C:\Users\runneradmin\Tool Cache\hd'
+    $parsed = Read-Output $literal
+    Assert-True ($parsed['cache-path'] -ceq 'C:\Users\runneradmin\Tool Cache\hd') 'output parser changed literal Windows backslashes'
     $env:GITHUB_OUTPUT = Join-Path $work 'output'
     $env:GITHUB_PATH = Join-Path $work 'path'
     $env:RUNNER_TEMP = $work
@@ -47,7 +59,7 @@ try {
         $env:HD_REQUESTED_VERSION = 'latest'
         Set-Content -LiteralPath $env:GITHUB_OUTPUT -Value ''
         & "$root/scripts/resolve.ps1"
-        $output = ConvertFrom-StringData (Get-Content -LiteralPath $env:GITHUB_OUTPUT -Raw)
+        $output = Read-Output $env:GITHUB_OUTPUT
         Assert-True ($output['target'] -ceq $case[2]) 'wrong native target'
         Assert-True ($output['hd-version'] -ceq 'v0.0.4') 'latest was not resolved to an exact version'
         Assert-True ($global:SetupHdTestRequest -like '*/releases/latest') 'latest lookup listed history'
