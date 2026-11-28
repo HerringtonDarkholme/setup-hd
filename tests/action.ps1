@@ -111,6 +111,30 @@ try {
         Set-Content -LiteralPath $sums -Value "$hash  $env:HD_ARCHIVE_NAME"
         Add-Content -LiteralPath $archive -Value 'tampered'
         Assert-Fails { & "$root/scripts/install.ps1" } 'accepted an archive with the wrong hash'
+    } else {
+        # Exercise extraction with Git Bash's GNU tar ahead of System32 on
+        # PATH. The marker is deliberately not executable: version checks
+        # are covered by the real release acceptance, not a fake Windows hd.
+        $bundle = Join-Path $work 'bundle'; New-Item -ItemType Directory -Path $bundle | Out-Null
+        Set-Content -LiteralPath (Join-Path $bundle 'hd.exe') -Value 'archive extraction marker'
+        Set-Content -LiteralPath (Join-Path $bundle '.node-version') -Value '26.13.1'
+        $env:HD_ARCHIVE_NAME = 'hd-test.zip'
+        $archive = Join-Path $env:HD_CACHE_PATH $env:HD_ARCHIVE_NAME
+        & (Join-Path $env:SystemRoot 'System32/tar.exe') -a -cf $archive -C $bundle hd.exe .node-version
+        Assert-True ($LASTEXITCODE -eq 0) 'test ZIP creation failed'
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -LiteralPath (Join-Path $env:HD_CACHE_PATH 'SHA256SUMS') -Value "$hash  $env:HD_ARCHIVE_NAME"
+        $env:RUNNER_OS = 'Windows'; $env:HD_VERSION = 'v0.0.4'
+        $env:HD_INSTALL_PATH = Join-Path $work 'install'
+        $savedPath = $env:PATH
+        try {
+            $gitTar = Join-Path $env:ProgramFiles 'Git/usr/bin'
+            Assert-True (Test-Path -LiteralPath (Join-Path $gitTar 'tar.exe')) 'Git Bash tar is needed for the PATH regression'
+            $env:PATH = "$gitTar;$savedPath"
+            Assert-Fails { & "$root/scripts/install.ps1" } 'the extraction marker must not pass as an executable'
+            Assert-True ((Get-Content -LiteralPath (Join-Path $env:HD_INSTALL_PATH 'hd.exe') -Raw).Trim() -eq 'archive extraction marker') 'native tar did not extract the Windows ZIP'
+            Assert-True (Test-Path -LiteralPath (Join-Path $env:HD_INSTALL_PATH '.node-version')) 'native tar omitted release metadata'
+        } finally { $env:PATH = $savedPath }
     }
     Write-Host 'setup-hd resolver, download and verification tests passed'
 } finally { Remove-Item -LiteralPath $work -Recurse -Force }

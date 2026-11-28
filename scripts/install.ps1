@@ -11,7 +11,8 @@ $expected = $entries[0].Substring(0, 64)
 $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 if ($actual -ne $expected) { throw "SHA-256 mismatch for $env:HD_ARCHIVE_NAME" }
 New-Item -ItemType Directory -Force -Path $env:HD_INSTALL_PATH | Out-Null
-$start = [System.Diagnostics.ProcessStartInfo]::new('tar')
+$tar = if ($IsWindows) { Join-Path $env:SystemRoot 'System32/tar.exe' } else { 'tar' }
+$start = [System.Diagnostics.ProcessStartInfo]::new($tar)
 $start.UseShellExecute = $false
 foreach ($argument in @('-xf', $archive, '-C', $env:HD_INSTALL_PATH)) { $start.ArgumentList.Add($argument) }
 $process = [System.Diagnostics.Process]::Start($start)
