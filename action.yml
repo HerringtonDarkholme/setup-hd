@@ -46,6 +46,7 @@ runs:
         HD_CACHE_PATH: ${{ steps.resolve.outputs.cache-path }}
       run: '& "$env:HD_ACTION_PATH/scripts/download.ps1"'
     - name: Verify, unpack and add hd to PATH
+      id: install
       shell: pwsh
       env:
         HD_ACTION_PATH: ${{ github.action_path }}
@@ -64,5 +65,5 @@ runs:
       if: inputs.node == 'true'
       uses: actions/setup-node@v5
       with:
-        node-version-file: ${{ steps.resolve.outputs.install-path }}/.node-version
+        node-version: ${{ steps.install.outputs.node-version }}
         package-manager-cache: false

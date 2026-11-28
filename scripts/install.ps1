@@ -41,5 +41,6 @@ try {
     $errors = $err.GetAwaiter().GetResult()
     if ($process.ExitCode -ne 0 -or $reported -cne "hd $($env:HD_VERSION.Substring(1))") { throw "Installed binary version mismatch: $errors" }
 } finally { $process.Dispose() }
+"node-version=$nodeVersion" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 $env:HD_INSTALL_PATH | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8
 Write-Host "Installed $reported from a verified archive"

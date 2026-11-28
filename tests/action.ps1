@@ -103,6 +103,8 @@ try {
         $env:HD_INSTALL_PATH = Join-Path $work 'install'
         & "$root/scripts/install.ps1"
         Assert-True (Test-Path -LiteralPath (Join-Path $env:HD_INSTALL_PATH 'hd')) 'missing installed binary'
+        $installed = Read-Output $env:GITHUB_OUTPUT
+        Assert-True ($installed['node-version'] -ceq '26.13.1') 'Node version must come from verified archive metadata'
         # Re-extraction on a cache hit repairs an old extracted executable.
         Set-Content -LiteralPath (Join-Path $env:HD_INSTALL_PATH 'hd') -Value 'stale'
         & "$root/scripts/install.ps1"
