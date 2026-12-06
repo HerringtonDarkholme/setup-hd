@@ -31,7 +31,7 @@ runs:
       run: '& "$env:HD_ACTION_PATH/scripts/resolve.ps1"'
     - name: Restore the exact release archive
       id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.resolve.outputs.cache-path }}
         key: setup-hd-v1-${{ steps.resolve.outputs.hd-version }}-${{ steps.resolve.outputs.target }}
@@ -57,13 +57,13 @@ runs:
       run: '& "$env:HD_ACTION_PATH/scripts/install.ps1"'
     - name: Cache the verified archive
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.resolve.outputs.cache-path }}
         key: ${{ steps.cache.outputs.cache-primary-key }}
     - name: Set up Node when requested
       if: inputs.node == 'true'
-      uses: actions/setup-node@v5
+      uses: actions/setup-node@v7
       with:
         node-version: ${{ steps.install.outputs.node-version }}
         package-manager-cache: false

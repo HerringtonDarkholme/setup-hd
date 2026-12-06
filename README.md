@@ -6,7 +6,7 @@ It downloads an archive, verifies SHA256SUMS, and adds `hd` to PATH.
 
 ```yaml
 steps:
-  - uses: actions/checkout@v5
+  - uses: actions/checkout@v7
   - uses: HerringtonDarkholme/setup-hd@v1
     with:
       version: latest
